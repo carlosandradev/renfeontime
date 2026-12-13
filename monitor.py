@@ -1,0 +1,195 @@
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import sys
+import time
+
+from dotenv import load_dotenv
+
+import analyzer
+import config
+import sources
+from telegram_client import TelegramClient
+
+
+def run_single_check(
+    tg: TelegramClient | None,
+    send: bool = True,
+    header: str | None = None,
+    include_buses: bool = True,
+) -> tuple[dict, str]:
+    now = dt.datetime.now(config.TZ)
+    renfe = sources.fetch_renfe_status()
+    metro = sources.fetch_metro_status()
+    buses = sources.fetch_bus_arrivals()
+    eval_res = analyzer.evaluate_commute(renfe, metro, buses, now=now)
+    msg = analyzer.format_telegram_message(
+        renfe,
+        metro,
+        buses,
+        eval_res,
+        header=header,
+        include_buses=include_buses,
+        now=now,
+    )
+    if send and tg:
+        tg.send_message(msg)
+    return eval_res, msg
+
+
+def _in_monitor_window(now: dt.datetime) -> bool:
+    cur = now.hour * 60 + now.minute
+    start = config.MONITOR_START_HOUR * 60 + config.MONITOR_START_MIN
+    end = config.MONITOR_END_HOUR * 60 + config.MONITOR_END_MIN
+    return start <= cur <= end
+
+
+def run_loop(force_window: bool = False) -> None:
+    tg = TelegramClient()
+    if not tg.chat_id:
+        tg.discover_chat_id()
+
+    now = dt.datetime.now(config.TZ)
+    print(f"[{now.isoformat()}] Iniciando monitor Tres Cantos -> Majorel Las Ventas")
+
+    if not force_window:
+        # Si el cron de GitHub Actions (por cambio de horario verano/invierno) arranca ~1h antes, salir limpio
+        cur_min = now.hour * 60 + now.minute
+        start_min = config.MONITOR_START_HOUR * 60 + config.MONITOR_START_MIN
+        end_min = config.MONITOR_END_HOUR * 60 + config.MONITOR_END_MIN
+
+        if cur_min < start_min - 20 or cur_min > end_min:
+            print(
+                f"[{now.strftime('%H:%M')}] Fuera de la ventana 06:00-09:00 Madrid "
+                f"(probable disparo DST alternativo). Saliendo sin error."
+            )
+            return
+
+        # Si arrancó unos minutos antes de las 06:00 (ej. 05:55), esperar hasta las 06:00 exactas
+        while True:
+            now = dt.datetime.now(config.TZ)
+            if (now.hour * 60 + now.minute) >= start_min:
+                break
+            time.sleep(10)
+
+    # Descartar mensajes viejos pendientes antes de empezar a escuchar comandos
+    tg.poll_commands()
+
+    last_fingerprint: str | None = None
+    sent_checkpoints: set[tuple[int, int]] = set()
+    first_iteration = True
+
+    while True:
+        loop_start = time.monotonic()
+        now = dt.datetime.now(config.TZ)
+
+        if not force_window and not _in_monitor_window(now):
+            print(f"[{now.strftime('%H:%M')}] Fin de ventana (09:00). Cerrando monitor.")
+            break
+
+        try:
+            renfe = sources.fetch_renfe_status()
+            metro = sources.fetch_metro_status()
+            buses = sources.fetch_bus_arrivals()
+            eval_res = analyzer.evaluate_commute(renfe, metro, buses, now=now)
+
+            fp = eval_res["fingerprint"]
+            cur_hm = (now.hour, now.minute)
+
+            # Comprobar si toca checkpoint fijo
+            checkpoint_hit = None
+            for cp in config.CHECKPOINT_TIMES:
+                if cp not in sent_checkpoints and (now.hour * 60 + now.minute) >= (cp[0] * 60 + cp[1]):
+                    # Solo marcar si estamos dentro de los 3 min del checkpoint o en el inicio
+                    if (now.hour * 60 + now.minute) - (cp[0] * 60 + cp[1]) <= 3:
+                        checkpoint_hit = cp
+                        sent_checkpoints.add(cp)
+                        break
+
+            should_send = False
+            header = None
+            include_buses = False
+
+            if first_iteration:
+                should_send = True
+                header = f"☀️ <b>Buenos días — Resumen transporte ({now.strftime('%H:%M')})</b>"
+                include_buses = True
+                if (6, 0) in config.CHECKPOINT_TIMES and now.hour == 6 and now.minute <= 10:
+                    sent_checkpoints.add((6, 0))
+            elif fp != last_fingerprint:
+                should_send = True
+                if eval_res["severity"] == "normal":
+                    header = f"✅ <b>ACTUALIZACIÓN ({now.strftime('%H:%M')}) — Incidencia resuelta</b>"
+                else:
+                    header = f"🚨 <b>CAMBIO DETECTADO EN VIVO ({now.strftime('%H:%M')})</b>"
+                include_buses = True
+            elif checkpoint_hit is not None:
+                should_send = True
+                header = f"🕒 <b>Chequeo programado ({now.strftime('%H:%M')})</b>"
+                include_buses = True
+
+            if should_send:
+                msg = analyzer.format_telegram_message(
+                    renfe,
+                    metro,
+                    buses,
+                    eval_res,
+                    header=header,
+                    include_buses=include_buses,
+                    now=now,
+                )
+                tg.send_message(msg)
+                print(f"[{now.strftime('%H:%M:%S')}] Alerta enviada (sev={eval_res['severity']})")
+            else:
+                print(f"[{now.strftime('%H:%M:%S')}] OK sin cambios (sev={eval_res['severity']})")
+
+            last_fingerprint = fp
+            first_iteration = False
+
+            # Responder comandos interactivos en Telegram (/estado, /bus, /planb)
+            for cid, text in tg.poll_commands():
+                cmd = text.lower().split()[0]
+                if cmd in ("/start", "/estado", "/bus", "/planb", "estado", "bus"):
+                    reply = analyzer.format_telegram_message(
+                        renfe,
+                        metro,
+                        buses,
+                        eval_res,
+                        header=f"📡 <b>Estado en vivo ({now.strftime('%H:%M')})</b>",
+                        include_buses=True,
+                        now=now,
+                    )
+                    tg.send_message(reply, chat_id=cid)
+
+        except Exception as exc:
+            print(f"[{now.strftime('%H:%M:%S')}] Error en ciclo: {exc}", file=sys.stderr)
+
+        elapsed = time.monotonic() - loop_start
+        sleep_for = max(5.0, config.POLL_INTERVAL_SECONDS - elapsed)
+        time.sleep(sleep_for)
+
+
+def main() -> None:
+    load_dotenv()
+    parser = argparse.ArgumentParser(description="Monitor de transporte Tres Cantos -> Las Ventas")
+    parser.add_argument("--once", action="store_true", help="Ejecuta un chequeo inmediato y sale")
+    parser.add_argument("--no-send", action="store_true", help="Imprime en consola sin enviar a Telegram")
+    parser.add_argument("--force-window", action="store_true", help="Ejecuta el bucle ignorando el horario 06-09")
+    args = parser.parse_args()
+
+    if args.once:
+        tg = None if args.no_send else TelegramClient()
+        _, msg = run_single_check(
+            tg,
+            send=not args.no_send,
+            header=f"🧪 <b>Prueba en vivo ({dt.datetime.now(config.TZ).strftime('%H:%M')})</b>",
+            include_buses=True,
+        )
+        print(msg)
+    else:
+        run_loop(force_window=args.force_window)
+
+
+if __name__ == "__main__":
+    main()

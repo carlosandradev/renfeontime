@@ -1,0 +1,51 @@
+name: Monitor Transporte Tres Cantos -> Las Ventas
+
+on:
+  schedule:
+    # 04:55 UTC = 05:55 CET (invierno Madrid)
+    # 03:55 UTC = 05:55 CEST (verano Madrid)
+    # monitor.py comprueba la hora real de Europe/Madrid y sale en 2s si no corresponde
+    - cron: "55 4 * * 1-5"
+    - cron: "55 3 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Modo de ejecución (loop = 06:00-09:00, once = prueba inmediata)"
+        required: false
+        default: "once"
+        type: choice
+        options:
+          - once
+          - loop
+
+concurrency:
+  group: commute-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 210
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Ejecutar monitor de transporte
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mode }}" = "once" ]; then
+            python monitor.py --once
+          else
+            python monitor.py
+          fi
