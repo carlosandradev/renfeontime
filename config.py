@@ -56,10 +56,10 @@ BUS_STOPS = {
         "dest_filter": "MADRID",
     },
     "cc_713": {
-        "cod_stop": "8_09096",
-        "label": "Detrás C.C. / Puerta Madrid (713, 712, 716)",
+        "cod_stop": "8_11106",
+        "label": "Av. Parque - Pza. Fuencaliente / detrás C.C. (713)",
         "walk_min": 10,
-        "lines": {"713", "712", "716"},
+        "lines": {"713"},
         "dest_filter": "MADRID",
     },
     "puente_rojo_m607": {

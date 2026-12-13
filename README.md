@@ -7,7 +7,7 @@ Automatización gratuita en la nube que revisa **minuto a minuto de lunes a vier
 - **Metro de Madrid** (`metromadrid.es`): incidencias en vivo en **Línea 6** y **Línea 5**, además de **L9, L10 y L1** para elegir la mejor combinación si activas Plan B.
 - **Autobuses Interurbanos CRTM** (`crtm.es` en tiempo real):
   - `8_12508` — **712** en Av. Encuartes - Ayuntamiento (sentido Madrid Plaza de Castilla)
-  - `8_09096` — **713 / 712 / 716** en Pza. Puerta Madrid / detrás del C.C. (sentido Madrid)
+  - `8_11106` — **713** en Av. Parque - Pza. Fuencaliente / detrás del C.C. (sentido Madrid)
   - `8_06633` — **721, 722, 724, 725, 726** en Ctra. M-607 - Puente Rojo / Hotel Eurostars (sentido Madrid)
 
 ## Cómo activarlo en la nube gratis (GitHub Actions)
