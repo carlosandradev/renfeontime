@@ -27,22 +27,23 @@ CHECKPOINT_TIMES = [
     (7, 15),  # Confirmación final antes de salir a la Renfe (~07:30)
 ]
 
-# Tiempos estimados (en minutos)
+# Tiempos estimados reales (en minutos) — el bot calcula la hora óptima dinámicamente
 PLAN_A_TIMINGS = {
-    "walk_to_renfe": 4,
-    "renfe_c4b": 24,            # Tres Cantos -> Nuevos Ministerios
-    "metro_l6_and_transfer": 11,  # Nuevos Ministerios -> Diego de León
-    "metro_l5_and_transfer": 11,  # Diego de León -> El Carmen
-    "walk_to_office": 9,        # El Carmen -> Majorel/Teleperformance Las Ventas
-    "safety_buffer": 10,        # Espera andén + margen extra primera semana
+    "walk_to_renfe": 4,           # Casa (al lado de la estación) -> andén Tres Cantos
+    "avg_train_wait": 5,          # Espera media en hora punta (frecuencia ~10 min)
+    "renfe_c4b": 24,              # Tres Cantos -> Nuevos Ministerios
+    "metro_l6_and_transfer": 11,  # Transbordo + L6 Nuevos Ministerios -> Diego de León
+    "metro_l5_and_transfer": 11,  # Transbordo + L5 Diego de León -> El Carmen
+    "walk_to_office": 9,          # Metro El Carmen -> Majorel/Teleperformance Las Ventas
 }
-# Total Plan A normal = 69 min -> para llegar 08:45, límite ~07:36 (recomendado 07:30)
+# Total Plan A normal = 64 min -> para llegar a las 08:45 (15 min antes de las 09:00),
+# hora óptima calculada automáticamente = 07:41 (y se adelanta al minuto si hay retrasos).
 
 PLAN_B_TIMINGS = {
-    "bus_m607_to_pza_castilla": 32,  # Hora punta mañana en M-607
+    "bus_m607_to_pza_castilla": 32,      # Hora punta mañana en M-607
     "metro_pza_castilla_to_carmen": 22,  # L9 (Núñez de Balboa) + L5 (El Carmen) o L10/L1 + L5
     "walk_to_office": 9,
-    "safety_buffer": 10,
+    "bus_wait_buffer": 5,
 }
 
 # Paradas oficiales CRTM (todas verificadas sentido Madrid - Plaza de Castilla)

@@ -84,18 +84,19 @@ def evaluate_commute(
             severity = "warning"
         reasons.append(f"Metro L5: {l5_inc.get('text')}")
 
-    # Calcular tiempos de salida recomendados
+    # Calcular dinámicamente la mejor hora exacta para salir de casa (objetivo: llegar 08:45)
     plan_a_total = sum(config.PLAN_A_TIMINGS.values()) + renfe_delay
     if l6_inc:
         plan_a_total += 12
     if l5_inc:
         plan_a_total += 12
 
-    plan_a_leave_min = min(7 * 60 + 30, target_min - plan_a_total)  # Nunca más tarde de 07:30 esta semana
+    plan_a_leave_min = target_min - plan_a_total
     plan_a_leave_str = _minutes_to_hhmm(now.date(), plan_a_leave_min)
+    plan_a_latest_str = _minutes_to_hhmm(now.date(), (9 * 60 - 5) - plan_a_total)  # Límite 08:55
 
-    plan_b_base = sum(config.PLAN_B_TIMINGS.values()) + 10  # +10 min caminar a parada bus
-    plan_b_leave_min = target_min - plan_b_base  # ~07:22
+    plan_b_base = sum(config.PLAN_B_TIMINGS.values()) + 8  # +8 min caminar a Puente Rojo
+    plan_b_leave_min = target_min - plan_b_base
     plan_b_leave_str = _minutes_to_hhmm(now.date(), plan_b_leave_min)
 
     # Elegir mejor bus disponible ahora mismo (que dé tiempo a llegar caminando)
@@ -135,8 +136,10 @@ def evaluate_commute(
         "severity": severity,
         "reasons": reasons,
         "plan_a_leave_str": plan_a_leave_str,
+        "plan_a_latest_str": plan_a_latest_str,
         "plan_a_total_min": plan_a_total,
         "plan_b_leave_str": plan_b_leave_str,
+        "plan_b_total_min": plan_b_base,
         "best_bus_hint": best_bus_hint,
         "metro_from_pza_castilla": _best_metro_from_plaza_castilla(metro),
         "fingerprint": fingerprint,
@@ -199,30 +202,32 @@ def format_telegram_message(
     l5_str = f"🚨 L5: {l5['text']}" if l5 else "✅ L5: Normal"
     parts.append(f"🚇 <b>Metro:</b> {l6_str} | {l5_str}")
 
-    # Recomendación clara de salida (objetivo 08:45 en Majorel/Teleperformance)
+    # Recomendación clara y dinámica de salida (objetivo 08:45 en Majorel/Teleperformance)
     if sev == "normal":
         parts.append(
-            f"\n⏰ <b>Recomendación:</b> Sal a las <b>{eval_res['plan_a_leave_str']}</b> hacia la Renfe "
-            f"(llegada estimada ~08:35–08:40 a Majorel/Teleperformance, con margen de sobra para las 09:00)."
+            f"\n⏰ <b>Hora óptima para salir de casa:</b> <b>{eval_res['plan_a_leave_str']}</b> "
+            f"(trayecto estimado: {eval_res['plan_a_total_min']} min → llegas ~08:45, 15 min antes de las 09:00).\n"
+            f"<i>Hora límite absoluta (para entrar justo 08:55): {eval_res['plan_a_latest_str']}.</i>"
         )
     elif sev == "warning":
         parts.append(
-            f"\n⏰ <b>Recomendación:</b> Adelanta salida a las <b>{eval_res['plan_a_leave_str']}</b> "
-            f"o cambia a <b>Plan B</b> saliendo a las <b>{eval_res['plan_b_leave_str']}</b>."
+            f"\n⏰ <b>Hora óptima recalculada (Plan A):</b> sal a las <b>{eval_res['plan_a_leave_str']}</b> "
+            f"(trayecto estimado: {eval_res['plan_a_total_min']} min) "
+            f"o cambia a <b>Plan B (bus)</b> saliendo a las <b>{eval_res['plan_b_leave_str']}</b>."
         )
     else:
         best = eval_res.get("best_bus_hint")
         extra = ""
         if best:
             extra = (
-                f"\n👉 <b>Mejor opción ahora:</b> sal en <b>{best['leave_in_min']} min</b> "
+                f"\n👉 <b>Mejor bus ahora:</b> sal en <b>{best['leave_in_min']} min</b> "
                 f"para coger el <b>{best['line']}</b> de las <b>{best['eta_str']}</b> "
                 f"en {best['stop_label']}."
             )
         parts.append(
-            f"\n🚨 <b>Recomendación Plan B:</b> Sal antes de las <b>{eval_res['plan_b_leave_str']}</b> "
-            f"hacia el bus y al llegar a Plaza de Castilla toma:\n"
-            f"🚇 {eval_res['metro_from_pza_castilla']}.{extra}"
+            f"\n🚨 <b>Activa Plan B (bus):</b> sal a las <b>{eval_res['plan_b_leave_str']}</b> "
+            f"(trayecto estimado: {eval_res['plan_b_total_min']} min → llegas ~08:45).\n"
+            f"🚇 En Plaza de Castilla toma: {eval_res['metro_from_pza_castilla']}.{extra}"
         )
 
     if include_buses or sev in ("warning", "plan_b"):
