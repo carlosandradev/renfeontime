@@ -7,9 +7,9 @@ WORK_START_HOUR = 9
 WORK_START_MIN = 0
 
 # Objetivo de llegada al edificio (Majorel / Teleperformance Las Ventas)
-# 15 min de margen antes de las 09:00 para fichar, encender PC y adherence sin estrés
+# Calibrado con tu viaje real: el tren C-4b de las 07:54/07:55 en Tres Cantos te deja a las 08:50 exactas.
 TARGET_ARRIVAL_HOUR = 8
-TARGET_ARRIVAL_MIN = 45
+TARGET_ARRIVAL_MIN = 50
 
 # Ventana activa de monitoreo minuto a minuto
 MONITOR_START_HOUR = 6
@@ -20,24 +20,27 @@ MONITOR_END_MIN = 0
 # Intervalo entre chequeos (segundos)
 POLL_INTERVAL_SECONDS = 60
 
-# Checkpoints diarios fijos (hora, minuto) en los que siempre se envía resumen de estado
+# Checkpoints diarios fijos (hora, minuto):
+# - 06:00: Buenos días + estado inicial
+# - 07:20: Ventana clave de decisión (por si hay retrasos y conviene salir al bus 712/713/M-607 sin bajar a Renfe)
+# - 07:40: Confirmación final antes de salir hacia la Renfe para coger el tren de las 07:54/07:55
 CHECKPOINT_TIMES = [
-    (6, 0),   # Buenos días + estado inicial
-    (6, 45),  # Aviso previo por si hay que activar Plan B temprano
-    (7, 15),  # Confirmación final antes de salir a la Renfe (~07:30)
+    (6, 0),
+    (7, 20),
+    (7, 40),
 ]
 
-# Tiempos estimados reales (en minutos) — el bot calcula la hora óptima dinámicamente
+# Tiempos reales calibrados con tu trayecto (en minutos)
+# Tren 07:54 -> llegada 08:50 = 55 min desde andén + 4 min caminando + 3 min margen andén = 62 min totales
 PLAN_A_TIMINGS = {
-    "walk_to_renfe": 4,           # Casa (al lado de la estación) -> andén Tres Cantos
-    "avg_train_wait": 5,          # Espera media en hora punta (frecuencia ~10 min)
+    "walk_to_renfe": 4,           # Casa -> andén Tres Cantos
+    "platform_margin": 3,         # Llegar al andén 3 min antes del tren de las 07:54/07:55
     "renfe_c4b": 24,              # Tres Cantos -> Nuevos Ministerios
     "metro_l6_and_transfer": 11,  # Transbordo + L6 Nuevos Ministerios -> Diego de León
     "metro_l5_and_transfer": 11,  # Transbordo + L5 Diego de León -> El Carmen
     "walk_to_office": 9,          # Metro El Carmen -> Majorel/Teleperformance Las Ventas
 }
-# Total Plan A normal = 64 min -> para llegar a las 08:45 (15 min antes de las 09:00),
-# hora óptima calculada automáticamente = 07:41 (y se adelanta al minuto si hay retrasos).
+# Total Plan A normal = 62 min -> para llegar 08:50, salida óptima = 07:48 (coge el tren 07:54/07:55)
 
 PLAN_B_TIMINGS = {
     "bus_m607_to_pza_castilla": 32,      # Hora punta mañana en M-607
@@ -45,6 +48,7 @@ PLAN_B_TIMINGS = {
     "walk_to_office": 9,
     "bus_wait_buffer": 5,
 }
+# Total Plan B (con 10 min caminando al Ayuntamiento 712) = 78 min -> salida óptima = 07:32 para llegar 08:50
 
 # Paradas oficiales CRTM (todas verificadas sentido Madrid - Plaza de Castilla)
 BUS_STOPS = {

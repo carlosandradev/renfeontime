@@ -12,11 +12,11 @@ on:
       mode:
         description: "Modo de ejecución (loop = 06:00-09:00, once = prueba inmediata)"
         required: false
-        default: "once"
+        default: "loop"
         type: choice
         options:
-          - once
           - loop
+          - once
 
 concurrency:
   group: commute-monitor
@@ -44,6 +44,13 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "ERROR: El secret TELEGRAM_BOT_TOKEN está vacío. Añádelo en Settings -> Secrets and variables -> Actions -> Repository secrets."
+            exit 1
+          fi
+          if [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "AVISO: TELEGRAM_CHAT_ID está vacío; se intentará detectar automáticamente."
+          fi
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.mode }}" = "once" ]; then
             python monitor.py --once
           else
