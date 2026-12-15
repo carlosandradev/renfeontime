@@ -147,11 +147,11 @@ def evaluate_commute(
 
 
 def _format_bus_section(buses: dict[str, Any]) -> str:
-    lines = ["🚌 <b>Próximos buses a Plaza de Castilla (en vivo CRTM):</b>"]
+    lines = ["🚌 <b>Próximos buses Plan B (en vivo CRTM):</b>"]
     for stop in buses.values():
         arrivals = stop.get("arrivals", [])
         if arrivals:
-            parts = [f"<b>{a['line']}</b> en {a['wait_min']} min ({a['eta_str']})" for a in arrivals[:3]]
+            parts = [f"<b>{a['line']}</b> en {a['wait_min']} min ({a['eta_str']})" for a in arrivals[:4]]
             lines.append(f"• {stop['label']} (🚶{stop['walk_min']}m): " + ", ".join(parts))
         elif stop.get("error"):
             lines.append(f"• {stop['label']}: sin datos CRTM ahora")
@@ -219,15 +219,24 @@ def format_telegram_message(
         best = eval_res.get("best_bus_hint")
         extra = ""
         if best:
+            if best["line"] == "827":
+                route_note = "🚇 Desde Canillejas: <b>Metro L5 directa → El Carmen</b> (sin transbordos)."
+            else:
+                route_note = f"🚇 Desde Plaza de Castilla: {eval_res['metro_from_pza_castilla']}."
             extra = (
                 f"\n👉 <b>Mejor bus ahora:</b> sal en <b>{best['leave_in_min']} min</b> "
                 f"para coger el <b>{best['line']}</b> de las <b>{best['eta_str']}</b> "
                 f"en {best['stop_label']}."
             )
+        else:
+            route_note = (
+                f"🚇 Desde Plaza de Castilla: {eval_res['metro_from_pza_castilla']}\n"
+                f"🚇 O con el <b>827</b> (Ayuntamiento) → Canillejas + <b>Metro L5 directa → El Carmen</b>."
+            )
         parts.append(
             f"\n🚨 <b>NO BAJES A LA RENFE — Activa Plan B (bus):</b> sal a las <b>{eval_res['plan_b_leave_str']}</b> "
             f"(trayecto estimado: {eval_res['plan_b_total_min']} min → llegas ~08:50).\n"
-            f"🚇 En Plaza de Castilla toma: {eval_res['metro_from_pza_castilla']}.{extra}"
+            f"{route_note}{extra}"
         )
 
     if include_buses or sev in ("warning", "plan_b"):

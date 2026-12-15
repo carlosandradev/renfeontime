@@ -50,13 +50,13 @@ PLAN_B_TIMINGS = {
 }
 # Total Plan B (con 10 min caminando al Ayuntamiento 712) = 78 min -> salida óptima = 07:32 para llegar 08:50
 
-# Paradas oficiales CRTM (todas verificadas sentido Madrid - Plaza de Castilla)
+# Paradas oficiales CRTM (todas verificadas sentido Madrid - Plaza de Castilla / Canillejas)
 BUS_STOPS = {
-    "ayuntamiento_712": {
+    "ayuntamiento_712_827": {
         "cod_stop": "8_12508",
-        "label": "Ayuntamiento (712)",
+        "label": "Ayuntamiento (712 → Pza. Castilla | 827 → Canillejas)",
         "walk_min": 10,
-        "lines": {"712"},
+        "lines": {"712", "827"},
         "dest_filter": "MADRID",
     },
     "cc_713": {
