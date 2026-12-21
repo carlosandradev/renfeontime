@@ -77,7 +77,13 @@ def fetch_renfe_status() -> dict[str, Any]:
                 w in low for w in ("retraso", "demora", "interrump", "suspend", "incidencia", "detenid")
             )
 
-            if (is_madrid_c4 or is_our_stop or matches_kw) and not is_minor_facility:
+            # Ignorar cierres de la estación de Sol por aglomeraciones (tú bajas antes, en Nuevos Ministerios)
+            is_sol_only_closure = (
+                "no efectuarán parada en la estación de sol" in low
+                or ("aglomeraciones" in low and "sol" in low and "nuevos ministerios" not in low)
+            )
+
+            if (is_madrid_c4 or is_our_stop or matches_kw) and not is_minor_facility and not is_sol_only_closure:
                 clean_text = re.sub(r"\s+", " ", text).strip()
                 if clean_text not in seen_texts:
                     seen_texts.add(clean_text)
