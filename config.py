@@ -6,10 +6,14 @@ TZ = ZoneInfo("Europe/Madrid")
 WORK_START_HOUR = 9
 WORK_START_MIN = 0
 
-# Objetivo de llegada al edificio (Majorel / Teleperformance Las Ventas)
-# Calibrado con tu viaje real: el tren C-4b de las 07:54/07:55 en Tres Cantos te deja a las 08:50 exactas.
+# Objetivo: bajarse en Nuevos Ministerios a las 08:00 como máximo para caminar 45 min hasta El Carmen (llegada ~08:45)
+TARGET_NM_HOUR = 8
+TARGET_NM_MIN = 0
+WALK_NM_TO_WORK_MIN = 45
+
+# Objetivo de llegada al trabajo para Plan B (bus + metro)
 TARGET_ARRIVAL_HOUR = 8
-TARGET_ARRIVAL_MIN = 50
+TARGET_ARRIVAL_MIN = 45
 
 # Ventana activa de monitoreo minuto a minuto
 MONITOR_START_HOUR = 6
@@ -21,34 +25,33 @@ MONITOR_END_MIN = 0
 POLL_INTERVAL_SECONDS = 60
 
 # Checkpoints diarios fijos (hora, minuto):
-# - 06:00: Buenos días + estado inicial
-# - 07:20: Ventana clave de decisión (por si hay retrasos y conviene salir al bus 712/713/M-607 sin bajar a Renfe)
-# - 07:40: Confirmación final antes de salir hacia la Renfe para coger el tren de las 07:54/07:55
+# - 06:00: Resumen corto inicial
+# - 07:05: Chequeo clave antes de decidir entre Renfe o bus 827/712
+# - 07:20: Confirmación final justo antes de salir a la Renfe (~07:29)
 CHECKPOINT_TIMES = [
     (6, 0),
+    (7, 5),
     (7, 20),
-    (7, 40),
 ]
 
-# Tiempos reales calibrados con tu trayecto (en minutos)
-# Tren 07:54 -> llegada 08:50 = 55 min desde andén + 4 min caminando + 3 min margen andén = 62 min totales
-PLAN_A_TIMINGS = {
-    "walk_to_renfe": 4,           # Casa -> andén Tres Cantos
-    "platform_margin": 3,         # Llegar al andén 3 min antes del tren de las 07:54/07:55
-    "renfe_c4b": 24,              # Tres Cantos -> Nuevos Ministerios
-    "metro_l6_and_transfer": 11,  # Transbordo + L6 Nuevos Ministerios -> Diego de León
-    "metro_l5_and_transfer": 11,  # Transbordo + L5 Diego de León -> El Carmen
-    "walk_to_office": 9,          # Metro El Carmen -> Majorel/Teleperformance Las Ventas
+# Tiempos Plan A: Casa -> Renfe Tres Cantos -> Nuevos Ministerios (para bajarse a las 08:00)
+PLAN_A_TO_NM_TIMINGS = {
+    "walk_to_renfe": 4,    # Casa -> andén Tres Cantos
+    "platform_margin": 3,  # Margen en andén antes de que salga el C-4b
+    "renfe_c4b": 24,       # Tres Cantos -> Nuevos Ministerios
 }
-# Total Plan A normal = 62 min -> para llegar 08:50, salida óptima = 07:48 (coge el tren 07:54/07:55)
+# Total hasta Nuevos Ministerios = 31 min -> para bajarse a las 08:00, salida óptima = 07:29 (+ 45 min caminando = 08:45)
 
+# Tiempos Plan B (solo se activa si el tren no sirve por retraso/incidencia):
+# 827 (Ayuntamiento -> Canillejas + L5 directa -> El Carmen) o 712 (Ayuntamiento -> Pza. Castilla + L9/L5 -> El Carmen)
 PLAN_B_TIMINGS = {
-    "bus_m607_to_pza_castilla": 32,      # Hora punta mañana en M-607
-    "metro_pza_castilla_to_carmen": 22,  # L9 (Núñez de Balboa) + L5 (El Carmen) o L10/L1 + L5
-    "walk_to_office": 9,
+    "walk_to_bus": 10,                   # Casa -> Ayuntamiento (712 / 827)
+    "bus_to_interchange": 32,            # Bus hasta Canillejas (827) o Plaza de Castilla (712)
+    "metro_to_carmen": 20,               # L5 directa desde Canillejas (~15m) o L9+L5 desde Pza. Castilla (~22m)
+    "walk_carmen_to_office": 9,          # Metro El Carmen -> Majorel/Teleperformance
     "bus_wait_buffer": 5,
 }
-# Total Plan B (con 10 min caminando al Ayuntamiento 712) = 78 min -> salida óptima = 07:32 para llegar 08:50
+# Total Plan B = 76 min -> para llegar a las 08:45, salida óptima Plan B = 07:29
 
 # Paradas oficiales CRTM (todas verificadas sentido Madrid - Plaza de Castilla / Canillejas)
 BUS_STOPS = {

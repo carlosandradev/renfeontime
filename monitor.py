@@ -17,7 +17,7 @@ def run_single_check(
     tg: TelegramClient | None,
     send: bool = True,
     header: str | None = None,
-    include_buses: bool = True,
+    force_buses: bool = False,
 ) -> tuple[dict, str]:
     now = dt.datetime.now(config.TZ)
     renfe = sources.fetch_renfe_status()
@@ -30,7 +30,7 @@ def run_single_check(
         buses,
         eval_res,
         header=header,
-        include_buses=include_buses,
+        force_buses=force_buses,
         now=now,
     )
     if send and tg:
@@ -109,25 +109,23 @@ def run_loop(force_window: bool = False) -> None:
 
             should_send = False
             header = None
-            include_buses = False
 
             if first_iteration:
                 should_send = True
-                header = f"☀️ <b>Buenos días — Resumen transporte ({now.strftime('%H:%M')})</b>"
-                include_buses = True
+                header = f"☀️ <b>Buenos días ({now.strftime('%H:%M')})</b>"
                 if (6, 0) in config.CHECKPOINT_TIMES and now.hour == 6 and now.minute <= 10:
                     sent_checkpoints.add((6, 0))
             elif fp != last_fingerprint:
                 should_send = True
                 if eval_res["severity"] == "normal":
-                    header = f"✅ <b>ACTUALIZACIÓN ({now.strftime('%H:%M')}) — Incidencia resuelta</b>"
+                    header = f"✅ <b>Renfe C-4b recuperada ({now.strftime('%H:%M')})</b>"
+                elif eval_res["severity"] == "warning":
+                    header = f"🟡 <b>Retraso detectado en C-4b ({now.strftime('%H:%M')})</b>"
                 else:
-                    header = f"🚨 <b>CAMBIO DETECTADO EN VIVO ({now.strftime('%H:%M')})</b>"
-                include_buses = True
+                    header = f"🔴 <b>NO USES RENFE — Activa Plan B ({now.strftime('%H:%M')})</b>"
             elif checkpoint_hit is not None:
                 should_send = True
-                header = f"🕒 <b>Chequeo programado ({now.strftime('%H:%M')})</b>"
-                include_buses = True
+                header = f"🕒 <b>Chequeo {now.strftime('%H:%M')}</b>"
 
             if should_send:
                 msg = analyzer.format_telegram_message(
@@ -136,7 +134,7 @@ def run_loop(force_window: bool = False) -> None:
                     buses,
                     eval_res,
                     header=header,
-                    include_buses=include_buses,
+                    force_buses=False,
                     now=now,
                 )
                 tg.send_message(msg)
@@ -151,13 +149,14 @@ def run_loop(force_window: bool = False) -> None:
             for cid, text in tg.poll_commands():
                 cmd = text.lower().split()[0]
                 if cmd in ("/start", "/estado", "/bus", "/planb", "estado", "bus"):
+                    want_buses = cmd in ("/bus", "/planb", "bus")
                     reply = analyzer.format_telegram_message(
                         renfe,
                         metro,
                         buses,
                         eval_res,
                         header=f"📡 <b>Estado en vivo ({now.strftime('%H:%M')})</b>",
-                        include_buses=True,
+                        force_buses=want_buses,
                         now=now,
                     )
                     tg.send_message(reply, chat_id=cid)
@@ -184,7 +183,7 @@ def main() -> None:
             tg,
             send=not args.no_send,
             header=f"🧪 <b>Prueba en vivo ({dt.datetime.now(config.TZ).strftime('%H:%M')})</b>",
-            include_buses=True,
+            force_buses=False,
         )
         print(msg)
     else:
