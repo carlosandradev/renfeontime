@@ -161,7 +161,8 @@ def format_telegram_message(
             f"✅ <b>C-4b Tres Cantos → Nuevos Ministerios</b> sin retrasos.\n"
             f"⏰ Sal de casa a las <b>{eval_res['plan_a_leave_str']}</b> "
             f"(coger tren ~<b>{eval_res['plan_a_board_str']}</b> → bajas en Nuevos Ministerios a las <b>08:00</b> "
-            f"y con tus 45 min caminando llegas a las <b>08:45</b>)."
+            f"y con tus 45 min caminando llegas a las <b>08:45</b>).\n"
+            f"<i>Responde \"ya\" o \"subí\" cuando tomes el transporte para no avisarte más hoy.</i>"
         )
 
     # 2. RETRASO LEVE (5-11 min) -> Todavía sirve el tren saliendo un poco antes

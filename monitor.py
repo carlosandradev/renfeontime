@@ -45,6 +45,34 @@ def _in_monitor_window(now: dt.datetime) -> bool:
     return start <= cur <= end
 
 
+PAUSE_PHRASES = {
+    "/listo", "/ok", "/subi", "/subí", "/ya", "/parar", "/stop", "/pausa",
+    "ya", "listo", "ok", "subi", "subí", "parar", "stop", "pausa",
+    "ya subi", "ya subí", "ya lo tome", "ya lo tomé", "ya tome", "ya tomé",
+    "en el tren", "en el bus", "en camino", "ya estoy", "ya sali", "ya salí",
+}
+
+RESUME_PHRASES = {
+    "/reanudar", "/seguir", "/activar", "/resume",
+    "reanudar", "seguir", "activar", "sigue", "vuelve",
+}
+
+
+def _is_pause_command(text: str) -> bool:
+    low = text.strip().lower()
+    if low in PAUSE_PHRASES:
+        return True
+    return any(
+        kw in low
+        for kw in ("ya sub", "ya tom", "ya lo tom", "en el tren", "en el bus", "no me digas", "para hasta")
+    )
+
+
+def _is_resume_command(text: str) -> bool:
+    low = text.strip().lower()
+    return low in RESUME_PHRASES or low.startswith("/reanudar")
+
+
 def run_loop(force_window: bool = False) -> None:
     tg = TelegramClient()
     if not tg.chat_id:
@@ -79,6 +107,7 @@ def run_loop(force_window: bool = False) -> None:
     last_fingerprint: str | None = None
     sent_checkpoints: set[tuple[int, int]] = set()
     first_iteration = True
+    paused = False
 
     while True:
         loop_start = time.monotonic()
@@ -89,19 +118,59 @@ def run_loop(force_window: bool = False) -> None:
             break
 
         try:
+            # Revisar primero si el usuario mandó algún mensaje (confirmación de que ya subió, pausa o consulta)
+            incoming = tg.poll_commands()
+            just_resumed = False
+            for cid, text in incoming:
+                if _is_pause_command(text):
+                    paused = True
+                    tg.send_message(
+                        "👍 <b>¡Buen viaje!</b> Dejo de enviarte avisos por hoy.\n"
+                        "<i>Si quieres que vuelva a avisarte, escribe <b>reanudar</b> (o <b>/bus</b> si necesitas buses).</i>",
+                        chat_id=cid,
+                    )
+                    print(f"[{now.strftime('%H:%M:%S')}] Pausado por el usuario ('{text}')")
+                elif _is_resume_command(text):
+                    paused = False
+                    just_resumed = True
+                    tg.send_message("▶️ <b>Avisos reactivados.</b> Consultando estado actual...", chat_id=cid)
+                    print(f"[{now.strftime('%H:%M:%S')}] Reactivado por el usuario ('{text}')")
+
+            # Si está pausado, solo atender consultas manuales (/estado o /bus) y no enviar alertas automáticas
+            if paused:
+                for cid, text in incoming:
+                    cmd = text.lower().split()[0]
+                    if cmd in ("/estado", "/bus", "/planb", "estado", "bus"):
+                        renfe = sources.fetch_renfe_status()
+                        metro = sources.fetch_metro_status()
+                        buses = sources.fetch_bus_arrivals()
+                        eval_res = analyzer.evaluate_commute(renfe, metro, buses, now=now)
+                        want_buses = cmd in ("/bus", "/planb", "bus")
+                        reply = analyzer.format_telegram_message(
+                            renfe,
+                            metro,
+                            buses,
+                            eval_res,
+                            header=f"📡 <b>Estado en vivo ({now.strftime('%H:%M')})</b>",
+                            force_buses=want_buses,
+                            now=now,
+                        )
+                        tg.send_message(reply, chat_id=cid)
+                elapsed = time.monotonic() - loop_start
+                time.sleep(max(5.0, min(15.0, config.POLL_INTERVAL_SECONDS - elapsed)))
+                continue
+
             renfe = sources.fetch_renfe_status()
             metro = sources.fetch_metro_status()
             buses = sources.fetch_bus_arrivals()
             eval_res = analyzer.evaluate_commute(renfe, metro, buses, now=now)
 
             fp = eval_res["fingerprint"]
-            cur_hm = (now.hour, now.minute)
 
             # Comprobar si toca checkpoint fijo
             checkpoint_hit = None
             for cp in config.CHECKPOINT_TIMES:
                 if cp not in sent_checkpoints and (now.hour * 60 + now.minute) >= (cp[0] * 60 + cp[1]):
-                    # Solo marcar si estamos dentro de los 3 min del checkpoint o en el inicio
                     if (now.hour * 60 + now.minute) - (cp[0] * 60 + cp[1]) <= 3:
                         checkpoint_hit = cp
                         sent_checkpoints.add(cp)
@@ -115,6 +184,9 @@ def run_loop(force_window: bool = False) -> None:
                 header = f"☀️ <b>Buenos días ({now.strftime('%H:%M')})</b>"
                 if (6, 0) in config.CHECKPOINT_TIMES and now.hour == 6 and now.minute <= 10:
                     sent_checkpoints.add((6, 0))
+            elif just_resumed:
+                should_send = True
+                header = f"▶️ <b>Estado actual ({now.strftime('%H:%M')})</b>"
             elif fp != last_fingerprint:
                 should_send = True
                 if eval_res["severity"] == "normal":
@@ -145,8 +217,8 @@ def run_loop(force_window: bool = False) -> None:
             last_fingerprint = fp
             first_iteration = False
 
-            # Responder comandos interactivos en Telegram (/estado, /bus, /planb)
-            for cid, text in tg.poll_commands():
+            # Responder comandos manuales (/estado, /bus, /planb) si llegaron en este ciclo
+            for cid, text in incoming:
                 cmd = text.lower().split()[0]
                 if cmd in ("/start", "/estado", "/bus", "/planb", "estado", "bus"):
                     want_buses = cmd in ("/bus", "/planb", "bus")
